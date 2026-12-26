@@ -29,10 +29,12 @@ extras_require = {
     "selenium": ["selenium>=4.32,<4.52"],
     "releaser": [
         "git-cliff~=2.14.2",
+        "packaging>=24",
         "questionary~=2.1.0",
         "pypandoc~=1.15",
         "pypandoc-binary~=1.15",
         "setuptools",
+        "tomlkit>=0.13,<1.0",
     ],
     "github_actions": [
         "google-genai>=1.62.0,<4.0.0",

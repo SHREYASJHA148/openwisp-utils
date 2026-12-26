@@ -21,6 +21,13 @@ Install the releaser and all its Python dependencies from the root of the
 
     pip install .[releaser]
 
+For Python projects that use ``pyproject.toml`` for release metadata, declare a
+static ``version`` in the ``[project]`` table using three release components,
+such as ``1.2.3`` or ``1.2.3a0``. The releaser reads and updates this field and
+writes alpha bumps with an ``a0`` suffix. Dynamic versions require a separate
+version source and are unsupported. Existing ``setup.py`` projects still use
+their Python ``VERSION`` tuple.
+
 **2. GitHub Personal Access Token**
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

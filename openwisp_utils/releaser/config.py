@@ -3,8 +3,11 @@ import json
 import os
 import re
 import subprocess
+from collections.abc import Mapping
 from urllib.parse import urlsplit
 
+import tomlkit
+from packaging.version import InvalidVersion, Version
 from setuptools import find_packages
 
 from .constants import MARKDOWN_HEADING
@@ -37,6 +40,8 @@ def get_package_type_from_setup():
     for filename, package_type in package_type_files.items():
         if os.path.exists(filename):
             return package_type
+    if os.path.exists("pyproject.toml"):
+        return "pyproject"
     return None
 
 
@@ -91,6 +96,31 @@ def _handle_python_version(config, open_file):
                     config["version_path"] = version_path
                     config["CURRENT_VERSION"] = list(version_tuple)
                     return
+
+
+def _handle_pyproject_version(config, open_file):
+    version_path = "pyproject.toml"
+    with open_file(version_path, "r", encoding="utf-8") as file:
+        project = tomlkit.parse(file.read()).get("project", {})
+    version_string = project.get("version") if isinstance(project, Mapping) else None
+    if not isinstance(version_string, str):
+        raise ValueError("pyproject.toml must define a static [project].version.")
+    try:
+        version = Version(version_string)
+    except InvalidVersion as error:
+        raise ValueError(f"Invalid [project].version: {version_string!r}.") from error
+    if (
+        len(version.release) != 3
+        or version.epoch
+        or version.local
+        or version.is_postrelease
+    ):
+        raise ValueError(f"Unsupported [project].version: {version_string!r}.")
+    version_type = "prerelease" if version.is_prerelease else "final"
+    if version.pre and version.pre[0] == "a":
+        version_type = "alpha"
+    config["version_path"] = version_path
+    config["CURRENT_VERSION"] = [*version.release, version_type]
 
 
 def _handle_npm_version(config, open_file):
@@ -211,6 +241,7 @@ def _handle_generic_version(config, open_file):
 # Maps package types to their version detection handlers
 PACKAGE_VERSION_HANDLERS = {
     "python": _handle_python_version,
+    "pyproject": _handle_pyproject_version,
     "npm": _handle_npm_version,
     "docker": _handle_docker_version,
     "ansible": _handle_ansible_version,

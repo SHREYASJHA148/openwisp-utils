@@ -4,6 +4,7 @@ import subprocess
 from unittest.mock import mock_open, patch
 
 import pytest
+from openwisp_utils.releaser.config import load_config
 from openwisp_utils.releaser.version import (
     bump_version,
     bump_version_files,
@@ -43,6 +44,38 @@ def test_get_current_version_success():
     version, version_type = get_current_version(mock_config)
     assert version == "1.2.0"
     assert version_type == "alpha"
+
+
+def test_bump_static_pyproject_version(project_dir, create_changelog, init_git_repo):
+    create_changelog(project_dir)
+    init_git_repo(project_dir)
+    version_file = project_dir / "pyproject.toml"
+    original = (
+        '[tool.example]\nversion = "1.2.3a0"\n\n'
+        '[project]\nname = "example"\nversion = "1.2.3a0" # release version\n'
+    )
+    version_file.write_text(original, encoding="utf-8")
+
+    config = load_config()
+    assert get_current_version(config) == ("1.2.3", "alpha")
+    assert bump_version_files(config, "1.2.3") == ["pyproject.toml"]
+    assert version_file.read_text(encoding="utf-8") == original.replace(
+        '"1.2.3a0" # release version', '"1.2.3" # release version'
+    )
+    assert get_current_version(load_config()) == ("1.2.3", "final")
+    assert bump_version_files(load_config(), "1.3.0", alpha=True) == ["pyproject.toml"]
+    assert get_current_version(load_config()) == ("1.3.0", "alpha")
+
+
+def test_pyproject_dynamic_version_stops_before_bumping(project_dir):
+    version_file = project_dir / "pyproject.toml"
+    original = '[project]\nname = "example"\ndynamic = ["version"]\n'
+    version_file.write_text(original, encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"static \[project\]\.version"):
+        load_config()
+
+    assert version_file.read_text(encoding="utf-8") == original
 
 
 def test_get_current_version_no_path_in_config(mock_config_no_path):

@@ -3,8 +3,10 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import MutableMapping
 
 import questionary
+import tomlkit
 
 
 def get_current_version(config):
@@ -53,6 +55,17 @@ def _bump_python_version(content, new_version, version_path, version_type="final
         version_path,
         "VERSION tuple",
     )
+
+
+def _bump_pyproject_version(content, new_version, version_path, version_type="final"):
+    document = tomlkit.parse(content)
+    project = document.get("project", {})
+    if not isinstance(project, MutableMapping) or not isinstance(
+        project.get("version"), str
+    ):
+        raise ValueError(f"{version_path} must define a static [project].version.")
+    project["version"] = f"{new_version}a0" if version_type == "alpha" else new_version
+    return tomlkit.dumps(document)
 
 
 def _bump_npm_version(content, new_version, version_path, version_type="final"):
@@ -122,6 +135,7 @@ def _bump_generic_version(content, new_version, version_path):
 # Maps package types to their version bump handlers
 VERSION_BUMP_HANDLERS = {
     "python": _bump_python_version,
+    "pyproject": _bump_pyproject_version,
     "npm": _bump_npm_version,
     "docker": _bump_docker_version,
     "ansible": _bump_ansible_version,
@@ -148,7 +162,10 @@ def bump_version_files(config, new_version, *, alpha=False):
     except ValueError as e:
         print(f"Error: Invalid version format. {e}", file=sys.stderr)
         sys.exit(1)
-    with open(version_path, "r") as f:
+    open_options = (
+        {"encoding": "utf-8", "newline": ""} if package_type == "pyproject" else {}
+    )
+    with open(version_path, "r", **open_options) as f:
         content = f.read()
     handler = VERSION_BUMP_HANDLERS.get(package_type)
     if not handler:
@@ -167,7 +184,7 @@ def bump_version_files(config, new_version, *, alpha=False):
     # A handler may return None to signal it already wrote the file itself
     # (e.g. docker-openwisp delegates the write to ``make bump``).
     if new_content is not None:
-        with open(version_path, "w") as f:
+        with open(version_path, "w", **open_options) as f:
             f.write(new_content)
     return paths
 
@@ -208,7 +225,7 @@ def determine_new_version(current_version_str, current_type, is_bugfix):
 
 
 def supports_alpha(config):
-    return config.get("package_type") in {"python", "npm"}
+    return config.get("package_type") in {"python", "pyproject", "npm"}
 
 
 def _update_npm_lockfiles(version):
